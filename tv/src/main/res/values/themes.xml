@@ -1,0 +1,4 @@
+<resources>
+
+    <style name="Theme.Filman" parent="Theme.AppCompat.DayNight.NoActionBar" />
+</resources>

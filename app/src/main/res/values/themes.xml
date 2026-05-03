@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+
+    <style name="Theme.Filman" parent="Theme.AppCompat.DayNight.NoActionBar" />
+
+    <style name="Theme.Filman.Splash" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_splash_logo</item>
+        <item name="windowSplashScreenBackground">#040404</item>
+        <item name="postSplashScreenTheme">@style/Theme.Filman</item>
+    </style>
+</resources>
