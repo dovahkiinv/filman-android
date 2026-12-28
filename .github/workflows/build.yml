@@ -10,6 +10,8 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
 
     steps:
       - name: Checkout code
@@ -47,3 +49,23 @@ jobs:
           name: filman-tv-debug
           path: tv/build/outputs/apk/debug/*.apk
           retention-days: 30
+
+      # Artyfakty z Actions sa serwowane z blob storage, ktorego nie da sie
+      # pobrac z srodowiska bezposrednio - dlatego APK trafiaja tez na
+      # dedykowana galeaz build-artifacts (do odzyskania przez git fetch).
+      - name: Publish APKs to build-artifacts branch
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          rm -rf /tmp/apk-publish
+          mkdir -p /tmp/apk-publish/app /tmp/apk-publish/tv
+          cp app/build/outputs/apk/debug/*.apk /tmp/apk-publish/app/
+          cp tv/build/outputs/apk/debug/*.apk /tmp/apk-publish/tv/
+          cd /tmp/apk-publish
+          git init -q
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -q -m "APK artifacts from ${GITHUB_SHA}"
+          git push -f "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:refs/heads/build-artifacts
