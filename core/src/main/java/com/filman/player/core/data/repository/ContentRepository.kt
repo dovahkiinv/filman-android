@@ -26,12 +26,14 @@ import com.filman.player.core.data.api.model.content.SignedLinkVerifyRequest
 import com.filman.player.core.data.api.model.content.SignedLinkView
 import com.filman.player.core.data.api.model.content.WatchlistListView
 import kotlinx.coroutines.CancellationException
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
 class ContentRepository(
     private val contentApi: ContentApi,
-    private val tokenManager: TokenManager
+    private val tokenManager: TokenManager,
+    private val json: Json
 ) {
 
     suspend fun getMovies(payload: SearchPayload = SearchPayload()): Result<MovieSearchView> =
@@ -203,7 +205,7 @@ class ContentRepository(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            e.clearSessionIfAuthorizationFailed(tokenManager)
+            e.clearSessionIfAuthorizationFailed(tokenManager, json)
             Result.failure(e)
         }
     }

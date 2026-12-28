@@ -55,7 +55,7 @@ class TokenRefreshHandler @Inject constructor(
                 if (exception.isPremiumRequired(json)) {
                     tokenManager.markPremiumBlocked()
                 } else {
-                    exception.clearSessionIfAuthorizationFailed(tokenManager)
+                    exception.clearSessionIfAuthorizationFailed(tokenManager, json)
                 }
                 null
             } catch (_: IOException) {

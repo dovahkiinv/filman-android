@@ -36,6 +36,10 @@
     }
   },
   "login.error.no_connection": "Brak połączenia z internetem.",
+  "login.session.ended_remotely": "Twoje logowanie zostało zakończone, bo na to samo konto zalogowano się na innym urządzeniu.",
+  "login.test_mode.app_slot": "Tryb testowy: nie zajmuj slotu TV",
+  "login.test_mode.app_slot.hint": "Logowanie hasłem wejdzie w slot aplikacji i nie wyloguje prawdziwego telewizora. Może natomiast wylogować aplikację mobilną na telefonie. Parowanie kodem zawsze zajmuje slot TV, więc w trybie testowym jest ukryte.",
+  "login.test_mode.pairing_disabled": "Parowanie kodem jest ukryte w trybie testowym - parowanie zawsze zajmuje slot TV i wylogowałoby prawdziwy telewizor.",
   "premium.login.title": "Premium jest wymagane",
   "premium.login.description": "To konto nie ma aktywnego pakietu premium. Zaloguj się na konto z aktywnym premium, aby wejść do aplikacji.",
   "premium.login.action": "Wróć do logowania",

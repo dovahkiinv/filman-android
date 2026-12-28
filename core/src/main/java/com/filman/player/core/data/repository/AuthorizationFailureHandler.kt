@@ -15,6 +15,8 @@ import retrofit2.HttpException
 internal const val PremiumRequiredReason = "premium_required"
 internal const val DeviceSlotOccupiedReason = "device_slot_occupied"
 internal const val DeviceTakeoverCooldownReason = "device_takeover_cooldown"
+internal const val DeviceRevokedReason = "device_revoked"
+internal const val DeviceNotFoundReason = "device_not_found"
 
 class PremiumRequiredException : Exception("Premium membership is required.")
 
@@ -98,11 +100,30 @@ internal fun Throwable.toAuthDomainFailure(json: Json): Throwable {
     return this
 }
 
-internal fun Throwable.clearSessionIfAuthorizationFailed(tokenManager: TokenManager) {
+/**
+ * Backend zwraca 401 z `reason: device_revoked` / `device_not_found`, gdy urzadzenie
+ * zostalo wylogowane zdalnie (np. zalogowano sie na innym urzadzeniu i przejeto slot).
+ */
+internal fun HttpException.deviceRevocationReason(json: Json): String? {
+    if (code() != 401 && code() != 403) {
+        return null
+    }
+
+    val reason = authorizationErrorBody(json)?.reason ?: return null
+    return reason.takeIf { it == DeviceRevokedReason || it == DeviceNotFoundReason }
+}
+
+internal fun Throwable.clearSessionIfAuthorizationFailed(tokenManager: TokenManager, json: Json? = null) {
     val httpException = this as? HttpException ?: return
     if ((httpException.code() == 401 || httpException.code() == 403) &&
         tokenManager.currentSessionState != SessionState.PremiumBlocked
     ) {
+        val revocationReason = json?.let { httpException.deviceRevocationReason(it) }
+        // Powod zapisujemy przed czyszczeniem sesji, zeby ekran logowania
+        // mogl wyjasnic uzytkownikowi zdalne wylogowanie.
+        revocationReason?.let { reason ->
+            tokenManager.markSessionEndedRemotely(reason)
+        }
         tokenManager.clear()
     }
 }

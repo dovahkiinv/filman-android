@@ -28,11 +28,13 @@ class TokenManager @Inject constructor(
 ) {
     companion object {
         private const val PREFS_NAME = "filman_prefs"
+        private const val SESSION_PREFS_NAME = "filman_session"
         private const val KEY_AUTH_TOKEN = "auth_token"
         private const val KEY_REFRESH_TOKEN = "refresh_token"
         private const val KEY_REFRESH_TOKEN_EXPIRATION = "refresh_token_expiration"
         private const val KEY_DEVICE_CODE = "device_code"
         private const val KEY_SESSION_STATE = "session_state"
+        private const val KEY_SESSION_END_REASON = "session_end_reason"
         private const val MAX_RELATIVE_EXPIRATION_SECONDS = 10L * 365 * 24 * 60 * 60
         private const val EPOCH_MILLIS_THRESHOLD = 10_000_000_000L
 
@@ -65,6 +67,9 @@ class TokenManager @Inject constructor(
         }
     }
 
+    private val sessionPrefs: SharedPreferences =
+        context.getSharedPreferences(SESSION_PREFS_NAME, Context.MODE_PRIVATE)
+
     private val prefs: SharedPreferences =
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
@@ -79,6 +84,15 @@ class TokenManager @Inject constructor(
 
     private val _isLoggedIn = MutableStateFlow(_sessionState.value != SessionState.LoggedOut)
     val isLoggedIn: StateFlow<Boolean> = _isLoggedIn.asStateFlow()
+
+    /**
+     * Powod zdalnego zakonczenia sesji (np. zalogowanie sie na innym urzadzeniu
+     * i przejecie slotu). Przechowywany osobno, zeby `clear()` go nie kasowal.
+     */
+    private val _sessionEndReason = MutableStateFlow(
+        sessionPrefs.getString(KEY_SESSION_END_REASON, null)
+    )
+    val sessionEndReason: StateFlow<String?> = _sessionEndReason.asStateFlow()
     val currentSessionState: SessionState
         get() = _sessionState.value
 
@@ -197,8 +211,32 @@ class TokenManager @Inject constructor(
     }
 
     fun clear() {
-        prefs.edit { clear() }
+        // Kasujemy wylacznie klucze autoryzacji - "filman_prefs" jest dzielone
+        // z ustawieniami odtwarzania i wyborem sezona, ktorych nie chcemy tracic.
+        prefs.edit {
+            remove(KEY_AUTH_TOKEN)
+            remove(KEY_REFRESH_TOKEN)
+            remove(KEY_REFRESH_TOKEN_EXPIRATION)
+            remove(KEY_DEVICE_CODE)
+            remove(KEY_SESSION_STATE)
+        }
         updateSessionState(SessionState.LoggedOut)
+    }
+
+    /**
+     * Zapisuje powod zdalnego zakonczenia sesji (np. zalogowanie sie na innym
+     * urzadzeniu), zeby ekran logowania mogl to wyjasnic uzytkownikowi.
+     */
+    fun markSessionEndedRemotely(reason: String) {
+        sessionPrefs.edit { putString(KEY_SESSION_END_REASON, reason) }
+        _sessionEndReason.value = reason
+    }
+
+    fun consumeSessionEndReason(): String? {
+        val reason = sessionPrefs.getString(KEY_SESSION_END_REASON, null) ?: return null
+        sessionPrefs.edit { remove(KEY_SESSION_END_REASON) }
+        _sessionEndReason.value = null
+        return reason
     }
 
     fun hasToken(): Boolean = currentSessionState != SessionState.LoggedOut

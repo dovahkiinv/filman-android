@@ -4,6 +4,7 @@ import android.content.Context
 import com.filman.player.core.data.api.AuthApi
 import com.filman.player.core.data.api.ContentApi
 import com.filman.player.core.data.api.TokenManager
+import com.filman.player.core.data.preferences.SessionSlotStore
 import com.filman.player.core.data.repository.AuthRepository
 import com.filman.player.core.data.repository.ContentRepository
 import dagger.Module
@@ -24,13 +25,15 @@ object RepositoryModule {
         authApi: AuthApi,
         tokenManager: TokenManager,
         json: Json,
-        @ApplicationContext context: Context
-    ): AuthRepository = AuthRepository(authApi, tokenManager, json, context)
+        @ApplicationContext context: Context,
+        sessionSlotStore: SessionSlotStore
+    ): AuthRepository = AuthRepository(authApi, tokenManager, json, context, sessionSlotStore)
 
     @Provides
     @Singleton
     fun provideContentRepository(
         contentApi: ContentApi,
-        tokenManager: TokenManager
-    ): ContentRepository = ContentRepository(contentApi, tokenManager)
+        tokenManager: TokenManager,
+        json: Json
+    ): ContentRepository = ContentRepository(contentApi, tokenManager, json)
 }

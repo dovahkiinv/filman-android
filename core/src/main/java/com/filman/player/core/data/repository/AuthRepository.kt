@@ -1,14 +1,11 @@
 package com.filman.player.core.data.repository
 
-import android.app.UiModeManager
 import android.content.Context
-import android.content.pm.PackageManager
-import android.content.res.Configuration
-import android.os.Build
 import com.filman.player.core.data.api.AuthApi
 import com.filman.player.core.data.api.SessionState
 import com.filman.player.core.data.api.TokenManager
 import com.filman.player.core.data.api.model.auth.*
+import com.filman.player.core.data.preferences.SessionSlotStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.Json
 import retrofit2.HttpException
@@ -18,10 +15,17 @@ class AuthRepository(
     private val authApi: AuthApi,
     private val tokenManager: TokenManager,
     private val json: Json,
-    private val context: Context
+    private val context: Context,
+    private val sessionSlotStore: SessionSlotStore
 ) {
 
-    private val deviceMetadata by lazy { resolveDeviceMetadata(context) }
+    // Metadane liczone sa przy kazdym logowaniu, zeby zmiana trybu testowego
+    // (slot app zamiast tv) dzialala natychmiast.
+    private val deviceMetadata: AuthDeviceMetadata
+        get() = resolveDeviceMetadata(
+            context = context,
+            preferAppSlot = sessionSlotStore.isAppSlotPreferred()
+        )
 
     suspend fun login(
         username: String,
@@ -120,12 +124,12 @@ class AuthRepository(
                 tokenManager.markPremiumBlocked()
                 PremiumRequiredException()
             } else {
-                e.clearSessionIfAuthorizationFailed(tokenManager)
+                e.clearSessionIfAuthorizationFailed(tokenManager, json)
                 e
             }
             Result.failure(failure)
         } catch (e: Exception) {
-            e.clearSessionIfAuthorizationFailed(tokenManager)
+            e.clearSessionIfAuthorizationFailed(tokenManager, json)
             Result.failure(e)
         }
     }
@@ -136,7 +140,7 @@ class AuthRepository(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            e.clearSessionIfAuthorizationFailed(tokenManager)
+            e.clearSessionIfAuthorizationFailed(tokenManager, json)
             Result.failure(e)
         }
     }
@@ -212,7 +216,7 @@ class AuthRepository(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            e.clearSessionIfAuthorizationFailed(tokenManager)
+            e.clearSessionIfAuthorizationFailed(tokenManager, json)
             Result.failure(e.toAuthDomainFailure(json))
         }
     }
@@ -223,39 +227,4 @@ class AuthRepository(
             json.decodeFromString(AuthErrorView.serializer(), body).error
         }.getOrNull()
     }
-}
-
-private data class AuthDeviceMetadata(
-    val deviceName: String? = null,
-    val devicePlatform: String,
-    val deviceType: String,
-    val appVersion: String? = null
-)
-
-private fun resolveDeviceMetadata(context: Context): AuthDeviceMetadata {
-    val packageManager = context.packageManager
-    val uiModeManager = context.getSystemService(Context.UI_MODE_SERVICE) as? UiModeManager
-    val isTelevision = uiModeManager?.currentModeType == Configuration.UI_MODE_TYPE_TELEVISION ||
-        packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK) ||
-        context.packageName.endsWith(".tv")
-
-    val manufacturer = Build.MANUFACTURER?.trim().orEmpty()
-    val model = Build.MODEL?.trim().orEmpty()
-    val deviceName = listOf(manufacturer, model)
-        .filter(String::isNotBlank)
-        .distinct()
-        .joinToString(" ")
-        .ifBlank { null }
-
-    val appVersion = runCatching {
-        @Suppress("DEPRECATION")
-        packageManager.getPackageInfo(context.packageName, 0).versionName
-    }.getOrNull()
-
-    return AuthDeviceMetadata(
-        deviceName = deviceName,
-        devicePlatform = if (isTelevision) "android_tv" else "android",
-        deviceType = if (isTelevision) "tv" else "mobile",
-        appVersion = appVersion
-    )
 }
