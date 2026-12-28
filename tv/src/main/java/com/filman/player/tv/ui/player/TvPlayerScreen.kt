@@ -27,6 +27,7 @@ import androidx.compose.material.icons.filled.FastForward
 import androidx.compose.material.icons.filled.FastRewind
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Replay
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -76,6 +77,7 @@ fun TvPlayerScreen(
     seriesId: Int,
     season: Int,
     episodeId: Int,
+    startFromBeginning: Boolean = false,
     onBackClick: () -> Unit,
     onNavigateToEpisode: (EpisodeNavigationTarget) -> Unit,
     onNavigateToRecommendation: (RecommendationNavigationTarget) -> Unit,
@@ -202,13 +204,14 @@ fun TvPlayerScreen(
         }
     }
 
-    LaunchedEffect(movieId, seriesId, season, episodeId) {
+    LaunchedEffect(movieId, seriesId, season, episodeId, startFromBeginning) {
         watchCreditsClicked = false
         viewModel.initializePlayback(
             movieId = movieId,
             seriesId = seriesId,
             season = season,
-            episodeId = episodeId
+            episodeId = episodeId,
+            startFromBeginning = startFromBeginning
         )
     }
 
@@ -428,6 +431,23 @@ fun TvPlayerScreen(
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(if (isPlaying) t("player.pause") else t("player.play"))
+                        }
+
+                        IconButton(
+                            onClick = {
+                                viewModel.restartCurrentPlaybackFromBeginning()
+                                contentPosition = 0L
+                                controlsActiveToken++
+                            },
+                            modifier = Modifier
+                                .focusProperties {
+                                    up = seekBarFocusRequester
+                                }
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Replay,
+                                contentDescription = t("common.play_from_beginning")
+                            )
                         }
 
                         IconButton(

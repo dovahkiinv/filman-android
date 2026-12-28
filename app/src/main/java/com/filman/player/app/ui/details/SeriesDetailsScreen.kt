@@ -69,6 +69,7 @@ fun SeriesDetailsScreen(
     refreshSignal: Int,
     onBackClick: () -> Unit,
     onPlayClick: (SeriesEpisodeView?) -> Unit,
+    onPlayFromStartClick: (SeriesEpisodeView?) -> Unit,
     onSearchClick: () -> Unit,
     onMovieClick: (Int) -> Unit,
     onSeriesClick: (Int) -> Unit
@@ -150,6 +151,19 @@ fun SeriesDetailsScreen(
                                 if (canPlayActiveEpisode) {
                                     activeEpisode?.let(viewModel::selectEpisode)
                                     onPlayClick(activeEpisode)
+                                }
+                            }
+                        )
+
+                        Spacer(modifier = Modifier.height(8.dp))
+
+                        DetailsSecondaryButton(
+                            text = t("common.play_from_beginning"),
+                            enabled = canPlayActiveEpisode,
+                            onClick = {
+                                if (canPlayActiveEpisode) {
+                                    activeEpisode?.let(viewModel::selectEpisode)
+                                    onPlayFromStartClick(activeEpisode)
                                 }
                             }
                         )

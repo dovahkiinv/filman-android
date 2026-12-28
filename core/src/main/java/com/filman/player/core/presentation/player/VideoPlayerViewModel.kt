@@ -151,8 +151,14 @@ class VideoPlayerViewModel @Inject constructor(
         pauseAndPersistForHiddenScreen()
     }
 
-    fun initializePlayback(movieId: Int, seriesId: Int, season: Int, episodeId: Int) {
-        val request = PlaybackRequest(movieId, seriesId, season, episodeId)
+    fun initializePlayback(
+        movieId: Int,
+        seriesId: Int,
+        season: Int,
+        episodeId: Int,
+        startFromBeginning: Boolean = false
+    ) {
+        val request = PlaybackRequest(movieId, seriesId, season, episodeId, startFromBeginning)
         initializationJob?.cancel()
         recoveryJob?.cancel()
         qualitySwitchJob?.cancel()
@@ -222,8 +228,31 @@ class VideoPlayerViewModel @Inject constructor(
             movieId = request.movieId,
             seriesId = request.seriesId,
             season = request.season,
-            episodeId = request.episodeId
+            episodeId = request.episodeId,
+            startFromBeginning = request.startFromBeginning
         )
+    }
+
+    /**
+     * Restartuje biezace odtwarzanie od poczatku (jedno klikniecie).
+     * Zapisany postep jest zerowany takze w API.
+     */
+    fun restartCurrentPlaybackFromBeginning() {
+        if (basePlayer.mediaItemCount == 0) return
+
+        val currentIndex = basePlayer.currentMediaItemIndex.coerceAtLeast(0)
+        pendingInitialSeek = null
+
+        if (basePlayer.mediaItemCount <= 1) {
+            basePlayer.seekTo(0L)
+        } else {
+            basePlayer.seekTo(currentIndex, 0L)
+        }
+
+        basePlayer.currentMediaItem?.mediaId?.let { mediaId ->
+            lastSyncedPlaybackSnapshots.remove(mediaId)
+        }
+        persistCurrentPlaybackProgress(force = true)
     }
 
     fun selectPlaybackQuality(quality: String) {
@@ -350,7 +379,10 @@ class VideoPlayerViewModel @Inject constructor(
                     .setUri(signedLink.url)
                     .build()
             ),
-            startPositionMs = movie?.playbackProgress.toResumePositionMs()
+            startPositionMs = resolvePlaybackStartPositionMs(
+                startFromBeginning = request.startFromBeginning,
+                playbackProgress = movie?.playbackProgress
+            )
         )
 
         _uiState.value = PlayerUiState(
@@ -488,7 +520,10 @@ class VideoPlayerViewModel @Inject constructor(
                 listOfNotNull(currentMediaItem)
             },
             startIndex = 0,
-            startPositionMs = signedEpisodes.getOrNull(0)?.resumePositionMs ?: 0L
+            startPositionMs = resolvePlaybackStartPositionMs(
+                startFromBeginning = request.startFromBeginning,
+                playbackProgress = initialEpisode.playbackProgress
+            )
         )
 
         val previousEpisode = SeriesSelectionResolver.findAdjacentPlayableEpisode(
@@ -1155,7 +1190,8 @@ class VideoPlayerViewModel @Inject constructor(
         val movieId: Int,
         val seriesId: Int,
         val season: Int,
-        val episodeId: Int
+        val episodeId: Int,
+        val startFromBeginning: Boolean = false
     )
 
     private data class MoviePlaybackSession(

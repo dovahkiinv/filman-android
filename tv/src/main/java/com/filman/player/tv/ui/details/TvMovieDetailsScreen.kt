@@ -25,6 +25,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Replay
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -66,6 +67,7 @@ fun TvMovieDetailsScreen(
     viewModel: MovieDetailsViewModel,
     refreshSignal: Int = 0,
     onPlayClick: () -> Unit,
+    onPlayFromStartClick: () -> Unit,
     onBackClick: () -> Unit,
     onMovieClick: (Int) -> Unit,
     onSeriesClick: (Int) -> Unit
@@ -234,6 +236,14 @@ fun TvMovieDetailsScreen(
                                     Icon(Icons.Default.PlayArrow, null)
                                     Spacer(modifier = Modifier.width(8.dp))
                                     Text(if (hasPlaybackProgress) t("details.continue") else t("details.play_now"))
+                                }
+                                Button(
+                                    onClick = onPlayFromStartClick,
+                                    enabled = movie.available
+                                ) {
+                                    Icon(Icons.Default.Replay, null)
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(t("common.play_from_beginning"))
                                 }
                                 Button(onClick = { viewModel.toggleWatchlist() }) {
                                     Icon(if (isInWatchlist) Icons.Default.Check else Icons.Default.Add, null)

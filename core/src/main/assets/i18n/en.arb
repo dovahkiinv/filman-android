@@ -5,6 +5,7 @@
   "common.retry": "Try again",
   "common.cancel": "Cancel",
   "common.close": "Close",
+  "common.play_from_beginning": "Play from the beginning",
   "common.error.unexpected": "An unexpected error occurred.",
   "common.loading": "Loading...",
   "nav.home": "Home",

@@ -5,6 +5,7 @@
   "common.retry": "Spróbuj ponownie",
   "common.cancel": "Anuluj",
   "common.close": "Zamknij",
+  "common.play_from_beginning": "Odtwórz od nowa",
   "common.error.unexpected": "Wystąpił nieoczekiwany błąd.",
   "common.loading": "Ładowanie...",
   "nav.home": "Strona główna",

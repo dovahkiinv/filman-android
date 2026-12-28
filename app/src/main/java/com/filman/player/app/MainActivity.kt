@@ -509,6 +509,11 @@ fun AppNavigation(
                         refreshSignal = contentRefreshSignal,
                         onBackClick = { navController.popBackStack() },
                         onPlayClick = { navController.navigate(buildPlayerRoute(movieId = id)) },
+                        onPlayFromStartClick = {
+                            navController.navigate(
+                                buildPlayerRoute(movieId = id, startFromBeginning = true)
+                            )
+                        },
                         onSearchClick = { navController.navigate(Screen.Search.route) },
                         onMovieClick = { targetId -> navController.navigate("movie/$targetId") },
                         onSeriesClick = { targetId -> navController.navigate("series/$targetId") }
@@ -537,13 +542,25 @@ fun AppNavigation(
                                 )
                             )
                         },
+                        onPlayFromStartClick = { episode: SeriesEpisodeView? ->
+                            val episodeId = episode?.id ?: -1
+                            val season = episode?.season ?: -1
+                            navController.navigate(
+                                buildPlayerRoute(
+                                    seriesId = id,
+                                    season = season,
+                                    episodeId = episodeId,
+                                    startFromBeginning = true
+                                )
+                            )
+                        },
                         onSearchClick = { navController.navigate(Screen.Search.route) },
                         onMovieClick = { targetId -> navController.navigate("movie/$targetId") },
                         onSeriesClick = { targetId -> navController.navigate("series/$targetId") }
                     )
                 }
                 composable(
-                    route = "player?movieId={movieId}&seriesId={seriesId}&season={season}&episodeId={episodeId}",
+                    route = "player?movieId={movieId}&seriesId={seriesId}&season={season}&episodeId={episodeId}&startFromBeginning={startFromBeginning}",
                     arguments = listOf(
                         navArgument("movieId") {
                             type = NavType.IntType
@@ -560,6 +577,10 @@ fun AppNavigation(
                         navArgument("episodeId") {
                             type = NavType.IntType
                             defaultValue = -1
+                        },
+                        navArgument("startFromBeginning") {
+                            type = NavType.BoolType
+                            defaultValue = false
                         }
                     )
                 ) { backStackEntry ->
@@ -567,6 +588,8 @@ fun AppNavigation(
                     val seriesId = backStackEntry.arguments?.getInt("seriesId") ?: -1
                     val season = backStackEntry.arguments?.getInt("season") ?: -1
                     val episodeId = backStackEntry.arguments?.getInt("episodeId") ?: -1
+                    val startFromBeginning =
+                        backStackEntry.arguments?.getBoolean("startFromBeginning") ?: false
                     val playerViewModel: VideoPlayerViewModel = hiltViewModel()
                     com.filman.player.app.ui.player.PlayerScreen(
                         viewModel = playerViewModel,
@@ -574,6 +597,7 @@ fun AppNavigation(
                         seriesId = seriesId,
                         season = season,
                         episodeId = episodeId,
+                        startFromBeginning = startFromBeginning,
                         isLandscapeMode = playerOrientationMode == PlayerOrientationMode.LANDSCAPE,
                         onOrientationToggle = {
                             playerOrientationMode = if (playerOrientationMode == PlayerOrientationMode.LANDSCAPE) {
@@ -648,8 +672,10 @@ private fun buildPlayerRoute(
     movieId: Int = -1,
     seriesId: Int = -1,
     season: Int = -1,
-    episodeId: Int = -1
-): String = "player?movieId=$movieId&seriesId=$seriesId&season=$season&episodeId=$episodeId"
+    episodeId: Int = -1,
+    startFromBeginning: Boolean = false
+): String = "player?movieId=$movieId&seriesId=$seriesId&season=$season&episodeId=$episodeId" +
+    "&startFromBeginning=$startFromBeginning"
 
 private fun androidx.navigation.NavHostController.navigateRecommendationTarget(
     target: RecommendationNavigationTarget
