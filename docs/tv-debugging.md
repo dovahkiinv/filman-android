@@ -76,7 +76,38 @@ podpisanej Twoim kluczem (trzeba odinstalować), bo `applicationId` jest ten sam
 - podpisanie wariantu `release` tym samym kluczem,
 - włączenie R8 (wymaga keep-rules dla `kotlinx.serialization`, Retrofit, Hilt, Media3/Cast).
 
-## 6. Różnice emulator vs fizyczny TV (crash może się nie powtórzyć)
+## 6. Tryb testowy: nie wyrzucaj prawdziwego TV z sesji
+
+Backend trzyma **maksymalnie 1 aktywną sesję `tv` i 1 aktywną sesję `app`** na konto.
+Logowanie aplikacji TV (także przez kod parowania) **zawsze zajmuje slot `tv`** i natychmiast
+wylogowuje poprzednie urządzenie z tego slotu. Test na emulatorze więc wyrzuciłby
+prawdziwy telewizor.
+
+Dlatego na ekranie logowania TV jest przełącznik **„Tryb testowy: nie zajmuj slotu TV”**:
+
+- **domyślnie włączony na emulatorze/AVD** (rozpoznawany po `Build.FINGERPRINT`, `MODEL`,
+  `PRODUCT`, `HARDWARE`, `BRAND` — wzorce `generic`, `emulator`, `sdk_gphone`, `sdk_x86`,
+  `cutf`, `ranchu`, `goldfish`, `vbox`, `genymotion`),
+- logowanie hasłem wtedy wysyła `deviceType = mobile` i wchodzi w slot `app`
+  (prawdziwy TV zostaje zalogowany),
+- **parowanie kodem jest w trybie testowym ukryte**, bo z definicji zajmuje slot `tv`,
+- na prawdziwym telewizorze przełącznik jest domyślnie wyłączony — TV loguje się
+  do slotu `tv` i wyrzuca poprzednie urządzenie z tego slotu (to jest poprawne),
+- preferencja jest trwała (`SharedPreferences`), więc emulator pamięta wybór.
+
+Uwaga: tryb testowy wchodzi w slot `app`, więc może wyrzucić aplikację mobilną
+zainstalowaną na tym samym koncie.
+
+### Zdalnie zakończona sesja
+
+Jeżeli backend odpowie `401` z `reason: device_revoked` albo `device_not_found`
+(urządzenie odwołane albo slot przejęty przez inne urządzenie), aplikacja:
+
+1. usuwa tokeny i zapamiętuje **trwały powód** zdalnego wylogowania,
+2. pokazuje banner „Twoje logowanie zostało zakończone, bo na to samo konto zalogowano
+   się na innym urządzeniu” — także przy kolejnym otwarciu aplikacji.
+
+## 7. Różnice emulator vs fizyczny TV (crash może się nie powtórzyć)
 
 | Obszar | Emulator | Fizyczny TV |
 |---|---|---|
@@ -92,3 +123,18 @@ Najczęstsze różnice, które potrafią zmienić zachowanie:
 2. **Wersja Androida** — `targetSdk = 36`, `minSdk = 23`; zachowanie `enableEdgeToEdge`,
    per-app locales i `registerDefaultNetworkCallback` różni się między API 23–25 a 26+.
 3. **Kodeki** — Media3/ExoPlayer na emulatorze dekoduje inaczej niż sprzętowy TV.
+
+## 8. „Odtwórz od nowa” a zapisany postęp w API
+
+Przycisk **„Odtwórz od nowa”** (na ekranie szczegółów i w odtwarzaczu, mobile + TV)
+startuje materiał od zera, ale **nie kasuje postępu zapisanego w API**:
+
+- pozycja zapisana w API jest chroniona (`PlaybackProgressWriteGuard`) i zapis pozycji
+  jest wstrzymany, dopóki użytkownik jej nie przekroczy,
+- ochrona dotyczy tylko pozycji odtwarzania — oznaczenie „obejrzane” (próg 95%)
+  jest od niej niezależne,
+- po przekroczeniu zapisanej pozycji ochrona jest zdejmowana i zapis wraca do normy,
+- zwykłe wznowienie odtwarzacza czy wyjście z niego czyści ochronę.
+
+Dzięki temu test „odtwórz od nowa” nie zepsuje sobie postępu w aplikacji mobilnej
+ani na drugim urządzeniu.
