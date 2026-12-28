@@ -1,7 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
 
-    <style name="Theme.Filman" parent="Theme.AppCompat.DayNight.NoActionBar" />
+    <style name="Theme.Filman" parent="Theme.AppCompat.DayNight.NoActionBar">
+        <!-- Czarne tlo okna - aplikacja jest zawsze ciemna. -->
+        <item name="android:windowBackground">@android:color/black</item>
+    </style>
 
     <style name="Theme.Filman.Splash" parent="Theme.SplashScreen">
         <item name="windowSplashScreenAnimatedIcon">@drawable/ic_splash_logo</item>

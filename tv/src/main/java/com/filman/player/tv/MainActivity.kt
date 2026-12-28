@@ -15,6 +15,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -44,6 +45,8 @@ import com.filman.player.core.presentation.premium.PremiumBlockedViewModel
 import com.filman.player.core.presentation.player.VideoPlayerViewModel
 import com.filman.player.core.presentation.search.SearchViewModel
 import com.filman.player.core.presentation.theme.FilmanTheme
+import com.filman.player.tv.ui.crash.TvCrashReporter
+import com.filman.player.tv.ui.crash.TvCrashScreen
 import com.filman.player.tv.ui.details.TvMovieDetailsScreen
 import com.filman.player.tv.ui.details.TvSeriesDetailsScreen
 import com.filman.player.tv.ui.home.TvHomeScreen
@@ -82,15 +85,33 @@ class MainActivity : AppCompatActivity() {
         setContent {
             ProvideFilmanStrings {
                 val sessionState by tokenManager.sessionState.collectAsState()
+                val crashInfo = remember { TvCrashReporter.pending(this@MainActivity) }
+                var showCrashScreen by remember { mutableStateOf(crashInfo != null) }
 
                 FilmanTheme {
-                    Surface(
-                        modifier = Modifier.fillMaxSize()
-                    ) {
-                        AppNavigation(
-                            sessionState = sessionState,
-                            connectivityMonitor = connectivityMonitor
+                    val pendingCrash = crashInfo
+                    if (showCrashScreen && pendingCrash != null) {
+                        TvCrashScreen(
+                            crash = pendingCrash,
+                            onRestart = {
+                                TvCrashReporter.clear(this@MainActivity)
+                                showCrashScreen = false
+                            },
+                            onClose = {
+                                TvCrashReporter.clear(this@MainActivity)
+                                showCrashScreen = false
+                                finishAffinity()
+                            }
                         )
+                    } else {
+                        Surface(
+                            modifier = Modifier.fillMaxSize()
+                        ) {
+                            AppNavigation(
+                                sessionState = sessionState,
+                                connectivityMonitor = connectivityMonitor
+                            )
+                        }
                     }
                 }
             }

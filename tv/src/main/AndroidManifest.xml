@@ -30,6 +30,11 @@
                 <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <activity
+            android:name=".ui.crash.TvCrashActivity"
+            android:exported="false"
+            android:theme="@style/Theme.Filman" />
     </application>
 
 </manifest>
