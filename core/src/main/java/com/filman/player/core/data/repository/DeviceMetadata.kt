@@ -18,7 +18,16 @@ internal data class AuthDeviceMetadata(
     val devicePlatform: String,
     val deviceType: String,
     val appVersion: String? = null
-)
+) {
+    /**
+     * Slot, ktory backend przydzieli tej sesji.
+     * Backend traktuje `deviceType = tv` jako slot `tv`, a kazde inne logowanie
+     * jako slot `app` - dzieki temu urzadzenie w trybie testowym nie rusza
+     * sesji prawdziwego telewizora.
+     */
+    val slotType: String
+        get() = if (deviceType == "tv") "tv" else "app"
+}
 
 /**
  * Backend trzyma maksymalnie 1 aktywna sesje `tv` i 1 aktywna sesje `app` per konto.

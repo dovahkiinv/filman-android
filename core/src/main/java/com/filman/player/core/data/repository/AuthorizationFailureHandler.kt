@@ -2,6 +2,7 @@
 
 package com.filman.player.core.data.repository
 
+import android.util.Log
 import com.filman.player.core.data.api.SessionState
 import com.filman.player.core.data.api.TokenManager
 import com.filman.player.core.data.api.model.auth.DeviceSlotConflict
@@ -122,11 +123,14 @@ internal fun Throwable.clearSessionIfAuthorizationFailed(tokenManager: TokenMana
         // Powod zapisujemy przed czyszczeniem sesji, zeby ekran logowania
         // mogl wyjasnic uzytkownikowi zdalne wylogowanie.
         revocationReason?.let { reason ->
+            Log.w(LOG_TAG, "sesja zakonczona zdalnie: $reason")
             tokenManager.markSessionEndedRemotely(reason)
         }
         tokenManager.clear()
     }
 }
+
+private const val LOG_TAG = "FILMAN_AUTH"
 
 private fun HttpException.authorizationErrorBody(json: Json): AuthorizationErrorBody? {
     val rawBody = response()

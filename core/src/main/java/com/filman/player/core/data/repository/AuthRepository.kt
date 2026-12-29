@@ -1,6 +1,7 @@
 package com.filman.player.core.data.repository
 
 import android.content.Context
+import android.util.Log
 import com.filman.player.core.data.api.AuthApi
 import com.filman.player.core.data.api.SessionState
 import com.filman.player.core.data.api.TokenManager
@@ -33,13 +34,22 @@ class AuthRepository(
         takeOver: Boolean = false
     ): Result<Unit> {
         return try {
+            val metadata = deviceMetadata
+            // Logujemy tylko slot i tryb logowania - nigdy dane logowania.
+            // Dzieki temu widać w logcat, czy urzadzenie celuje w slot `tv`
+            // (wyrzuca prawdziwy telewizor), czy w slot `app`.
+            Log.d(
+                LOG_TAG,
+                "login -> slot=${metadata.slotType} deviceType=${metadata.deviceType} " +
+                    "platform=${metadata.devicePlatform} takeOver=$takeOver"
+            )
             val input = LoginInput(
                 username = username,
                 password = password,
-                deviceName = deviceMetadata.deviceName,
-                devicePlatform = deviceMetadata.devicePlatform,
-                deviceType = deviceMetadata.deviceType,
-                appVersion = deviceMetadata.appVersion,
+                deviceName = metadata.deviceName,
+                devicePlatform = metadata.devicePlatform,
+                deviceType = metadata.deviceType,
+                appVersion = metadata.appVersion,
                 takeOver = takeOver.takeIf { it }
             )
             val response = authApi.login(input)
@@ -219,6 +229,10 @@ class AuthRepository(
             e.clearSessionIfAuthorizationFailed(tokenManager, json)
             Result.failure(e.toAuthDomainFailure(json))
         }
+    }
+
+    private companion object {
+        private const val LOG_TAG = "FILMAN_AUTH"
     }
 
     private fun parseBackendError(rawBody: String?): String? {

@@ -34,6 +34,18 @@ class DeviceMetadataTest {
     }
 
     @Test
+    fun `slot type follows backend mapping`() {
+        assertEquals(
+            "tv",
+            AuthDeviceMetadata(devicePlatform = "android_tv", deviceType = "tv").slotType
+        )
+        assertEquals(
+            "app",
+            AuthDeviceMetadata(devicePlatform = "android_tv", deviceType = "mobile").slotType
+        )
+    }
+
+    @Test
     fun `device platform reflects tv and mobile`() {
         assertEquals("android_tv", resolveDevicePlatform(isTelevision = true))
         assertEquals("android", resolveDevicePlatform(isTelevision = false))
