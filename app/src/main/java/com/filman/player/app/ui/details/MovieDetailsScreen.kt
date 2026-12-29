@@ -29,6 +29,7 @@ fun MovieDetailsScreen(
     refreshSignal: Int,
     onBackClick: () -> Unit,
     onPlayClick: () -> Unit,
+    onPlayFromStartClick: () -> Unit,
     onSearchClick: () -> Unit,
     onMovieClick: (Int) -> Unit,
     onSeriesClick: (Int) -> Unit
@@ -88,6 +89,14 @@ fun MovieDetailsScreen(
                                 t("details.play")
                             },
                             onClick = { if (movie.available) onPlayClick() }
+                        )
+
+                        Spacer(modifier = Modifier.height(8.dp))
+
+                        DetailsSecondaryButton(
+                            text = t("common.play_from_beginning"),
+                            enabled = movie.available,
+                            onClick = { if (movie.available) onPlayFromStartClick() }
                         )
 
                         if (description.isNotBlank()) {

@@ -13,12 +13,14 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -57,6 +59,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Button
 import androidx.tv.material3.ButtonDefaults
+import androidx.tv.material3.Switch
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import com.filman.player.core.data.api.model.auth.DeviceSlotConflict
 import com.filman.player.core.presentation.login.LoginState
@@ -84,6 +87,8 @@ fun TvLoginScreen(
 ) {
     val loginUiState by viewModel.uiState.collectAsState()
     val deviceUiState by deviceLoginViewModel.uiState.collectAsState()
+    val sessionEndedRemotely by viewModel.sessionEndedRemotely.collectAsState()
+    val appSlotPreferred by viewModel.appSlotPreferred.collectAsState()
     var username by rememberSaveable { mutableStateOf("") }
     var password by rememberSaveable { mutableStateOf("") }
     val usernameFocusRequester = remember { FocusRequester() }
@@ -93,7 +98,18 @@ fun TvLoginScreen(
 
     LaunchedEffect(Unit) {
         usernameFocusRequester.requestFocus()
-        deviceLoginViewModel.start()
+        viewModel.refreshSessionEndReason()
+    }
+
+    // Parowanie zawsze zajmuje slot "tv" po stronie backendu, wiec w trybie
+    // testowym celowo go nie uruchamiamy - inaczej test na komputerze
+    // wylogowalby aplikacje TV na prawdziwym telewizorze.
+    LaunchedEffect(appSlotPreferred) {
+        if (appSlotPreferred) {
+            deviceLoginViewModel.stop()
+        } else {
+            deviceLoginViewModel.start()
+        }
     }
 
     DisposableEffect(Unit) {
@@ -144,38 +160,54 @@ fun TvLoginScreen(
                 )
         )
 
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(horizontal = 52.dp, vertical = 40.dp),
-            horizontalArrangement = Arrangement.spacedBy(28.dp),
-            verticalAlignment = Alignment.CenterVertically
+            verticalArrangement = Arrangement.Center
         ) {
-            DeviceLoginPanel(
-                modifier = Modifier.weight(1.15f),
-                uiState = deviceUiState,
-                onPrimaryAction = deviceLoginViewModel::onPrimaryAction
-            )
+            if (sessionEndedRemotely) {
+                TvSessionEndedBanner()
+                Spacer(modifier = Modifier.height(20.dp))
+            }
 
-            ManualLoginPanel(
-                modifier = Modifier.weight(0.85f),
-                uiState = loginUiState,
-                username = username,
-                password = password,
-                isLoading = isManualLoading,
-                usernameFocusRequester = usernameFocusRequester,
-                passwordFocusRequester = passwordFocusRequester,
-                loginFocusRequester = loginFocusRequester,
-                onUsernameChange = {
-                    username = it
-                    viewModel.clearError()
-                },
-                onPasswordChange = {
-                    password = it
-                    viewModel.clearError()
-                },
-                onSubmit = ::submitLogin
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(28.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (!appSlotPreferred) {
+                    DeviceLoginPanel(
+                        modifier = Modifier.weight(1.15f),
+                        uiState = deviceUiState,
+                        onPrimaryAction = deviceLoginViewModel::onPrimaryAction
+                    )
+                } else {
+                    TvTestModeNotice(modifier = Modifier.weight(1.15f))
+                }
+
+                ManualLoginPanel(
+                    modifier = if (appSlotPreferred) Modifier.fillMaxWidth() else Modifier.weight(0.85f),
+                    uiState = loginUiState,
+                    username = username,
+                    password = password,
+                    isLoading = isManualLoading,
+                    usernameFocusRequester = usernameFocusRequester,
+                    passwordFocusRequester = passwordFocusRequester,
+                    loginFocusRequester = loginFocusRequester,
+                    appSlotPreferred = appSlotPreferred,
+                    onAppSlotPreferredChange = viewModel::setAppSlotPreferred,
+                    onUsernameChange = {
+                        username = it
+                        viewModel.clearError()
+                    },
+                    onPasswordChange = {
+                        password = it
+                        viewModel.clearError()
+                    },
+                    onSubmit = ::submitLogin
+                )
+            }
         }
     }
 
@@ -427,6 +459,8 @@ private fun ManualLoginPanel(
     usernameFocusRequester: FocusRequester,
     passwordFocusRequester: FocusRequester,
     loginFocusRequester: FocusRequester,
+    appSlotPreferred: Boolean,
+    onAppSlotPreferredChange: (Boolean) -> Unit,
     onUsernameChange: (String) -> Unit,
     onPasswordChange: (String) -> Unit,
     onSubmit: () -> Unit
@@ -544,6 +578,93 @@ private fun ManualLoginPanel(
                     )
                 }
             }
+
+            Spacer(modifier = Modifier.height(18.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Switch(
+                    checked = appSlotPreferred,
+                    onCheckedChange = onAppSlotPreferredChange
+                )
+                Spacer(modifier = Modifier.width(14.dp))
+                Column {
+                    Text(
+                        text = t("login.test_mode.app_slot"),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = Color.White,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        text = t("login.test_mode.app_slot.hint"),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color.White.copy(alpha = 0.65f)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TvTestModeNotice(modifier: Modifier = Modifier) {
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(32.dp),
+        color = Color(0xDD12181F)
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 34.dp, vertical = 30.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Icon(
+                imageVector = Icons.Default.Warning,
+                contentDescription = null,
+                tint = Color(0xFFFFB020),
+                modifier = Modifier.size(42.dp)
+            )
+            Spacer(modifier = Modifier.height(18.dp))
+            Text(
+                text = t("login.test_mode.app_slot"),
+                style = MaterialTheme.typography.headlineSmall,
+                color = Color.White,
+                fontWeight = FontWeight.Black
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+            Text(
+                text = t("login.test_mode.pairing_disabled"),
+                style = MaterialTheme.typography.bodyLarge,
+                color = Color.White.copy(alpha = 0.78f)
+            )
+        }
+    }
+}
+
+@Composable
+private fun TvSessionEndedBanner() {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        color = Color(0x33FFB020)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = Icons.Default.Warning,
+                contentDescription = null,
+                tint = Color(0xFFFFB020),
+                modifier = Modifier.size(20.dp)
+            )
+            Spacer(modifier = Modifier.width(12.dp))
+            Text(
+                text = t("login.session.ended_remotely"),
+                style = MaterialTheme.typography.bodyMedium,
+                color = Color.White
+            )
         }
     }
 }

@@ -15,6 +15,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -44,6 +45,8 @@ import com.filman.player.core.presentation.premium.PremiumBlockedViewModel
 import com.filman.player.core.presentation.player.VideoPlayerViewModel
 import com.filman.player.core.presentation.search.SearchViewModel
 import com.filman.player.core.presentation.theme.FilmanTheme
+import com.filman.player.tv.ui.crash.TvCrashReporter
+import com.filman.player.tv.ui.crash.TvCrashScreen
 import com.filman.player.tv.ui.details.TvMovieDetailsScreen
 import com.filman.player.tv.ui.details.TvSeriesDetailsScreen
 import com.filman.player.tv.ui.home.TvHomeScreen
@@ -82,15 +85,33 @@ class MainActivity : AppCompatActivity() {
         setContent {
             ProvideFilmanStrings {
                 val sessionState by tokenManager.sessionState.collectAsState()
+                val crashInfo = remember { TvCrashReporter.pending(this@MainActivity) }
+                var showCrashScreen by remember { mutableStateOf(crashInfo != null) }
 
                 FilmanTheme {
-                    Surface(
-                        modifier = Modifier.fillMaxSize()
-                    ) {
-                        AppNavigation(
-                            sessionState = sessionState,
-                            connectivityMonitor = connectivityMonitor
+                    val pendingCrash = crashInfo
+                    if (showCrashScreen && pendingCrash != null) {
+                        TvCrashScreen(
+                            crash = pendingCrash,
+                            onRestart = {
+                                TvCrashReporter.clear(this@MainActivity)
+                                showCrashScreen = false
+                            },
+                            onClose = {
+                                TvCrashReporter.clear(this@MainActivity)
+                                showCrashScreen = false
+                                finishAffinity()
+                            }
                         )
+                    } else {
+                        Surface(
+                            modifier = Modifier.fillMaxSize()
+                        ) {
+                            AppNavigation(
+                                sessionState = sessionState,
+                                connectivityMonitor = connectivityMonitor
+                            )
+                        }
                     }
                 }
             }
@@ -259,6 +280,18 @@ fun AppNavigation(
                             )
                         )
                     },
+                    onPlayFromStartClick = { episode: SeriesEpisodeView? ->
+                        val episodeId = episode?.id ?: -1
+                        val season = episode?.season ?: -1
+                        navController.navigate(
+                            buildTvPlayerRoute(
+                                seriesId = id,
+                                season = season,
+                                episodeId = episodeId,
+                                startFromBeginning = true
+                            )
+                        )
+                    },
                     onBackClick = { navController.popBackStack() },
                     onMovieClick = { recommendedId -> navController.navigate(buildTvDetailsRoute(recommendedId, isSeries = false)) },
                     onSeriesClick = { recommendedId -> navController.navigate(buildTvDetailsRoute(recommendedId, isSeries = true)) }
@@ -270,6 +303,11 @@ fun AppNavigation(
                     viewModel = detailsViewModel,
                     refreshSignal = refreshSignal,
                     onPlayClick = { navController.navigate(buildTvPlayerRoute(movieId = id)) },
+                    onPlayFromStartClick = {
+                        navController.navigate(
+                            buildTvPlayerRoute(movieId = id, startFromBeginning = true)
+                        )
+                    },
                     onBackClick = { navController.popBackStack() },
                     onMovieClick = { recommendedId -> navController.navigate(buildTvDetailsRoute(recommendedId, isSeries = false)) },
                     onSeriesClick = { recommendedId -> navController.navigate(buildTvDetailsRoute(recommendedId, isSeries = true)) }
@@ -277,7 +315,7 @@ fun AppNavigation(
             }
         }
         composable(
-            route = "player?movieId={movieId}&seriesId={seriesId}&season={season}&episodeId={episodeId}",
+            route = "player?movieId={movieId}&seriesId={seriesId}&season={season}&episodeId={episodeId}&startFromBeginning={startFromBeginning}",
             arguments = listOf(
                 navArgument("movieId") {
                     type = NavType.IntType
@@ -294,6 +332,10 @@ fun AppNavigation(
                 navArgument("episodeId") {
                     type = NavType.IntType
                     defaultValue = -1
+                },
+                navArgument("startFromBeginning") {
+                    type = NavType.BoolType
+                    defaultValue = false
                 }
             )
         ) { backStackEntry ->
@@ -301,6 +343,8 @@ fun AppNavigation(
             val seriesId = backStackEntry.arguments?.getInt("seriesId") ?: -1
             val season = backStackEntry.arguments?.getInt("season") ?: -1
             val episodeId = backStackEntry.arguments?.getInt("episodeId") ?: -1
+            val startFromBeginning =
+                backStackEntry.arguments?.getBoolean("startFromBeginning") ?: false
             val playerViewModel: VideoPlayerViewModel = hiltViewModel()
             TvPlayerScreen(
                 viewModel = playerViewModel,
@@ -308,6 +352,7 @@ fun AppNavigation(
                 seriesId = seriesId,
                 season = season,
                 episodeId = episodeId,
+                startFromBeginning = startFromBeginning,
                 onBackClick = { navController.popBackStack() },
                 onNavigateToEpisode = { target ->
                     val currentDestinationId = backStackEntry.destination.id
@@ -364,8 +409,10 @@ private fun buildTvPlayerRoute(
     movieId: Int = -1,
     seriesId: Int = -1,
     season: Int = -1,
-    episodeId: Int = -1
-): String = "player?movieId=$movieId&seriesId=$seriesId&season=$season&episodeId=$episodeId"
+    episodeId: Int = -1,
+    startFromBeginning: Boolean = false
+): String = "player?movieId=$movieId&seriesId=$seriesId&season=$season&episodeId=$episodeId" +
+    "&startFromBeginning=$startFromBeginning"
 
 private fun refreshCurrentTvDestination(navController: NavHostController) {
     val currentEntry = navController.currentBackStackEntry ?: return
@@ -390,12 +437,14 @@ private fun NavBackStackEntry.toTvRefreshRoute(): String? {
             "details/$id/$isSeries"
         }
 
-        "player?movieId={movieId}&seriesId={seriesId}&season={season}&episodeId={episodeId}" -> {
+        "player?movieId={movieId}&seriesId={seriesId}&season={season}&episodeId={episodeId}&startFromBeginning={startFromBeginning}" -> {
             val movieId = arguments?.getInt("movieId") ?: -1
             val seriesId = arguments?.getInt("seriesId") ?: -1
             val season = arguments?.getInt("season") ?: -1
             val episodeId = arguments?.getInt("episodeId") ?: -1
-            "player?movieId=$movieId&seriesId=$seriesId&season=$season&episodeId=$episodeId"
+            val startFromBeginning = arguments?.getBoolean("startFromBeginning") ?: false
+            "player?movieId=$movieId&seriesId=$seriesId&season=$season&episodeId=$episodeId" +
+                "&startFromBeginning=$startFromBeginning"
         }
 
         else -> destination.route

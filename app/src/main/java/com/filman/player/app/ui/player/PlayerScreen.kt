@@ -34,6 +34,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.filled.ScreenRotation
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -86,6 +87,7 @@ fun PlayerScreen(
     seriesId: Int,
     season: Int,
     episodeId: Int,
+    startFromBeginning: Boolean = false,
     isLandscapeMode: Boolean,
     onOrientationToggle: () -> Unit,
     onBackClick: () -> Unit,
@@ -144,12 +146,13 @@ fun PlayerScreen(
         topBarVisibilityToken++
     }
 
-    LaunchedEffect(movieId, seriesId, season, episodeId) {
+    LaunchedEffect(movieId, seriesId, season, episodeId, startFromBeginning) {
         viewModel.initializePlayback(
             movieId = movieId,
             seriesId = seriesId,
             season = season,
-            episodeId = episodeId
+            episodeId = episodeId,
+            startFromBeginning = startFromBeginning
         )
     }
 
@@ -310,6 +313,21 @@ fun PlayerScreen(
                     modifier = Modifier.align(Alignment.TopEnd),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
+                    Surface(
+                        shape = CircleShape,
+                        color = Color.Black.copy(alpha = 0.72f)
+                    ) {
+                        IconButton(
+                            onClick = { viewModel.restartCurrentPlaybackFromBeginning() }
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Replay,
+                                contentDescription = t("common.play_from_beginning"),
+                                tint = Color.White
+                            )
+                        }
+                    }
+
                     Surface(
                         shape = CircleShape,
                         color = Color.Black.copy(alpha = 0.72f)

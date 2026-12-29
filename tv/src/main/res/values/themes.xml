@@ -1,4 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
 <resources>
 
-    <style name="Theme.Filman" parent="Theme.AppCompat.DayNight.NoActionBar" />
+    <style name="Theme.Filman" parent="Theme.AppCompat.DayNight.NoActionBar">
+        <!-- Czarne tlo okna: aplikacja jest ciemna niezaleznie od motywu systemu,
+             dzieki temu nie ma bialego ekranu podczas startu. -->
+        <item name="android:windowBackground">@android:color/black</item>
+    </style>
 </resources>

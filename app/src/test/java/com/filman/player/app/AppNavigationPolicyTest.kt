@@ -31,13 +31,13 @@ class AppNavigationPolicyTest {
     fun `player route should hide bottom bar`() {
         assertFalse(
             AppNavigationPolicy.shouldShowBottomBar(
-                route = "player?movieId={movieId}&seriesId={seriesId}&season={season}&episodeId={episodeId}",
+                route = "player?movieId={movieId}&seriesId={seriesId}&season={season}&episodeId={episodeId}&startFromBeginning={startFromBeginning}",
                 isLoggedIn = true
             )
         )
         assertNull(
             AppNavigationPolicy.selectedBottomTab(
-                "player?movieId={movieId}&seriesId={seriesId}&season={season}&episodeId={episodeId}"
+                "player?movieId={movieId}&seriesId={seriesId}&season={season}&episodeId={episodeId}&startFromBeginning={startFromBeginning}"
             )
         )
     }

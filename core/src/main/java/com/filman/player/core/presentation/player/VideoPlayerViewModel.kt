@@ -65,6 +65,8 @@ class VideoPlayerViewModel @Inject constructor(
     private var playbackProgressSyncJob: Job? = null
     private val autoRetryAttemptsByMediaId = mutableMapOf<String, Int>()
     private val lastSyncedPlaybackSnapshots = mutableMapOf<String, PlaybackProgressSnapshot>()
+    private val savedApiProgressSeconds = mutableMapOf<String, Int>()
+    private val progressWriteGuard = PlaybackProgressWriteGuard()
     private val watchedEpisodeIds = mutableSetOf<Int>()
     private var lastSyncedActiveEpisode: ActiveEpisodeSelection? = null
     private var pendingInitialSeek: PendingInitialSeek? = null
@@ -151,11 +153,21 @@ class VideoPlayerViewModel @Inject constructor(
         pauseAndPersistForHiddenScreen()
     }
 
-    fun initializePlayback(movieId: Int, seriesId: Int, season: Int, episodeId: Int) {
-        val request = PlaybackRequest(movieId, seriesId, season, episodeId)
+    fun initializePlayback(
+        movieId: Int,
+        seriesId: Int,
+        season: Int,
+        episodeId: Int,
+        startFromBeginning: Boolean = false
+    ) {
+        val request = PlaybackRequest(movieId, seriesId, season, episodeId, startFromBeginning)
         initializationJob?.cancel()
         recoveryJob?.cancel()
         qualitySwitchJob?.cancel()
+        if (!request.startFromBeginning) {
+            // Zwykle wznowienie - nie ma sensu chronic zapisany postep API.
+            progressWriteGuard.clear()
+        }
         persistCurrentPlaybackProgress(force = true)
         initializationJob = viewModelScope.launch {
             if (currentRequest == request && basePlayer.mediaItemCount > 0 && hasValidCurrentSignedLink()) {
@@ -187,6 +199,8 @@ class VideoPlayerViewModel @Inject constructor(
         stopPlaybackProgressSync()
         pendingInitialSeek = null
         lastSyncedPlaybackSnapshots.clear()
+        savedApiProgressSeconds.clear()
+        progressWriteGuard.clear()
         watchedEpisodeIds.clear()
         lastSyncedActiveEpisode = null
         autoRetryAttemptsByMediaId.clear()
@@ -222,8 +236,43 @@ class VideoPlayerViewModel @Inject constructor(
             movieId = request.movieId,
             seriesId = request.seriesId,
             season = request.season,
-            episodeId = request.episodeId
+            episodeId = request.episodeId,
+            startFromBeginning = request.startFromBeginning
         )
+    }
+
+    /**
+     * Restartuje biezace odtwarzanie od poczatku (jedno klikniecie).
+     * Nadpisuje biezaca pozycje odtwarzania, ale nie kasuje postepu
+     * zapiszanego w API - zapis jest wstrzymany, az uzytkownik przekroczy
+     * poprzednio zapisana pozycje.
+     */
+    fun restartCurrentPlaybackFromBeginning() {
+        if (basePlayer.mediaItemCount == 0) return
+
+        val currentIndex = basePlayer.currentMediaItemIndex.coerceAtLeast(0)
+        val currentMediaId = basePlayer.currentMediaItem?.mediaId?.takeIf { it.isNotBlank() }
+        pendingInitialSeek = null
+
+        if (currentMediaId != null) {
+            val savedPositionSeconds = maxOf(
+                savedApiProgressSeconds[currentMediaId] ?: 0,
+                lastSyncedPlaybackSnapshots[currentMediaId]?.timeSeconds ?: 0,
+                (basePlayer.currentPosition.coerceAtLeast(0L) / 1000L).toInt()
+            )
+            progressWriteGuard.protect(mediaId = currentMediaId, savedPositionSeconds = savedPositionSeconds)
+        }
+
+        if (basePlayer.mediaItemCount <= 1) {
+            basePlayer.seekTo(0L)
+        } else {
+            basePlayer.seekTo(currentIndex, 0L)
+        }
+
+        currentMediaId?.let { mediaId ->
+            lastSyncedPlaybackSnapshots.remove(mediaId)
+        }
+        persistCurrentPlaybackProgress(force = true)
     }
 
     fun selectPlaybackQuality(quality: String) {
@@ -332,6 +381,17 @@ class VideoPlayerViewModel @Inject constructor(
         if (currentRequest != request) return
 
         val mediaId = movieMediaId(request.movieId)
+        savedApiProgressSeconds[mediaId] = maxOf(
+            savedApiProgressSeconds[mediaId] ?: 0,
+            movie?.playbackProgress?.time ?: 0
+        )
+        if (request.startFromBeginning) {
+            // "Odtworz od nowa" nie moze skasowac postepu zapisanego w API.
+            progressWriteGuard.protect(
+                mediaId = mediaId,
+                savedPositionSeconds = movie?.playbackProgress?.time ?: 0
+            )
+        }
         currentMovieSession = MoviePlaybackSession(
             movieId = request.movieId,
             title = movieTitle,
@@ -350,7 +410,10 @@ class VideoPlayerViewModel @Inject constructor(
                     .setUri(signedLink.url)
                     .build()
             ),
-            startPositionMs = movie?.playbackProgress.toResumePositionMs()
+            startPositionMs = resolvePlaybackStartPositionMs(
+                startFromBeginning = request.startFromBeginning,
+                playbackProgress = movie?.playbackProgress
+            )
         )
 
         _uiState.value = PlayerUiState(
@@ -481,6 +544,17 @@ class VideoPlayerViewModel @Inject constructor(
                 .build()
         }
         val currentMediaItem = seasonMediaItems.getOrNull(0)
+        savedApiProgressSeconds[episodeMediaId(initialEpisode.id)] = maxOf(
+            savedApiProgressSeconds[episodeMediaId(initialEpisode.id)] ?: 0,
+            initialEpisode.playbackProgress?.time ?: 0
+        )
+        if (request.startFromBeginning) {
+            // "Odtworz od nowa" nie moze skasowac postepu zapisanego w API.
+            progressWriteGuard.protect(
+                mediaId = episodeMediaId(initialEpisode.id),
+                savedPositionSeconds = initialEpisode.playbackProgress?.time ?: 0
+            )
+        }
         prepareAndPlay(
             mediaItems = if (autoPlayNextEpisodeEnabled) {
                 seasonMediaItems
@@ -488,7 +562,10 @@ class VideoPlayerViewModel @Inject constructor(
                 listOfNotNull(currentMediaItem)
             },
             startIndex = 0,
-            startPositionMs = signedEpisodes.getOrNull(0)?.resumePositionMs ?: 0L
+            startPositionMs = resolvePlaybackStartPositionMs(
+                startFromBeginning = request.startFromBeginning,
+                playbackProgress = initialEpisode.playbackProgress
+            )
         )
 
         val previousEpisode = SeriesSelectionResolver.findAdjacentPlayableEpisode(
@@ -576,6 +653,8 @@ class VideoPlayerViewModel @Inject constructor(
         currentSeriesSession = null
         currentSignedPlayback = null
         lastSyncedPlaybackSnapshots.clear()
+        savedApiProgressSeconds.clear()
+        progressWriteGuard.clear()
         watchedEpisodeIds.clear()
         lastSyncedActiveEpisode = null
         pendingInitialSeek = null
@@ -874,6 +953,20 @@ class VideoPlayerViewModel @Inject constructor(
         val target = playbackProgressTargetForMediaId(mediaId) ?: return
         val snapshot = currentPlaybackProgressSnapshot() ?: return
 
+        // Restart od poczatku nie moze skasowac postepu zapisanego w API,
+        // ale oznaczenie "obejrzane" jest niezalezne od pozycji.
+        val shouldWriteProgress = progressWriteGuard.allowsWrite(
+            mediaId = mediaId,
+            positionSeconds = snapshot.timeSeconds
+        )
+
+        if (!shouldWriteProgress) {
+            viewModelScope.launch {
+                maybeMarkEpisodeAsWatched(target, snapshot)
+            }
+            return
+        }
+
         if (!force && lastSyncedPlaybackSnapshots[mediaId] == snapshot) return
         lastSyncedPlaybackSnapshots[mediaId] = snapshot
 
@@ -899,6 +992,10 @@ class VideoPlayerViewModel @Inject constructor(
                 if (lastSyncedPlaybackSnapshots[mediaId] == snapshot) {
                     lastSyncedPlaybackSnapshots.remove(mediaId)
                 }
+            }
+
+            result.onSuccess {
+                savedApiProgressSeconds[mediaId] = snapshot.timeSeconds
             }
         }
     }
@@ -1155,7 +1252,8 @@ class VideoPlayerViewModel @Inject constructor(
         val movieId: Int,
         val seriesId: Int,
         val season: Int,
-        val episodeId: Int
+        val episodeId: Int,
+        val startFromBeginning: Boolean = false
     )
 
     private data class MoviePlaybackSession(

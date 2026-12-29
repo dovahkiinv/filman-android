@@ -7,6 +7,7 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import retrofit2.HttpException
@@ -83,6 +84,63 @@ class AuthorizationFailureHandlerTest {
         val failure = exception.toAuthDomainFailure(json)
 
         assertTrue(failure is PremiumRequiredException)
+    }
+
+    @Test
+    fun `deviceRevocationReason detects revoked device`() {
+        val exception = httpException(
+            code = 401,
+            body = """
+                {
+                    "reason": "device_revoked",
+                    "message": "Device has been revoked."
+                }
+            """.trimIndent()
+        )
+
+        assertEquals("device_revoked", exception.deviceRevocationReason(json))
+    }
+
+    @Test
+    fun `deviceRevocationReason detects missing device`() {
+        val exception = httpException(
+            code = 401,
+            body = """
+                {
+                    "reason": "device_not_found"
+                }
+            """.trimIndent()
+        )
+
+        assertEquals("device_not_found", exception.deviceRevocationReason(json))
+    }
+
+    @Test
+    fun `deviceRevocationReason ignores other unauthorized reasons`() {
+        val exception = httpException(
+            code = 401,
+            body = """
+                {
+                    "reason": "premium_required"
+                }
+            """.trimIndent()
+        )
+
+        assertNull(exception.deviceRevocationReason(json))
+    }
+
+    @Test
+    fun `deviceRevocationReason ignores conflict responses`() {
+        val exception = httpException(
+            code = 409,
+            body = """
+                {
+                    "reason": "device_revoked"
+                }
+            """.trimIndent()
+        )
+
+        assertNull(exception.deviceRevocationReason(json))
     }
 
     private fun httpException(code: Int, body: String): HttpException {

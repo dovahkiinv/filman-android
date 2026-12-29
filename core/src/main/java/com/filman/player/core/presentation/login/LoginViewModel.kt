@@ -2,6 +2,8 @@ package com.filman.player.core.presentation.login
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.filman.player.core.data.api.TokenManager
+import com.filman.player.core.data.preferences.SessionSlotStore
 import com.filman.player.core.data.repository.AuthRepository
 import com.filman.player.core.data.repository.DeviceSlotOccupiedException
 import com.filman.player.core.data.repository.DeviceTakeoverCooldownException
@@ -18,12 +20,60 @@ import javax.inject.Inject
 
 @HiltViewModel
 class LoginViewModel @Inject constructor(
-    private val authRepository: AuthRepository
+    private val authRepository: AuthRepository,
+    private val tokenManager: TokenManager,
+    private val sessionSlotStore: SessionSlotStore
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow<LoginState>(LoginState.Idle)
     val uiState: StateFlow<LoginState> = _uiState.asStateFlow()
+
+    /**
+     * true = sesja zostala zakonczona zdalnie (zalogowano sie na innym urzadzeniu
+     * i przejeto slot), wiec uzytkownik nie zostal wylogowany "bez powodu".
+     */
+    private val _sessionEndedRemotely = MutableStateFlow(false)
+    val sessionEndedRemotely: StateFlow<Boolean> = _sessionEndedRemotely.asStateFlow()
+
+    /**
+     * Tryb testowy: logowanie z emulatora/komputera nie zajmuje slotu `tv`,
+     * wiec nie wylogowuje prawdziwego telewizora.
+     */
+    private val _appSlotPreferred = MutableStateFlow(sessionSlotStore.isAppSlotPreferred())
+    val appSlotPreferred: StateFlow<Boolean> = _appSlotPreferred.asStateFlow()
+
     private var pendingCredentials: Pair<String, String>? = null
+
+    init {
+        viewModelScope.launch {
+            sessionSlotStore.observeAppSlotPreferred().collect { value ->
+                _appSlotPreferred.value = value
+            }
+        }
+
+        viewModelScope.launch {
+            tokenManager.sessionEndReason.collect { reason ->
+                if (reason != null) {
+                    _sessionEndedRemotely.value = true
+                    tokenManager.consumeSessionEndReason()
+                }
+            }
+        }
+    }
+
+    fun setAppSlotPreferred(enabled: Boolean) {
+        sessionSlotStore.setAppSlotPreferred(enabled)
+    }
+
+    /**
+     * Sesja mogla zostac zdalnie zakonczona jeszcze przed otwarciem ekranu logowania,
+     * wiec sprawdzamy tez zapisany powod.
+     */
+    fun refreshSessionEndReason() {
+        if (tokenManager.consumeSessionEndReason() != null) {
+            _sessionEndedRemotely.value = true
+        }
+    }
 
     fun clearError() {
         if (_uiState.value is LoginState.Error) {
@@ -71,6 +121,7 @@ class LoginViewModel @Inject constructor(
                 takeOver = takeOver
             )
                 .onSuccess {
+                    _sessionEndedRemotely.value = false
                     _uiState.value = LoginState.Success
                 }
                 .onFailure { exception ->

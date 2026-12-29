@@ -5,6 +5,7 @@ import coil3.ImageLoader
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
 import com.filman.player.core.i18n.ensureDefaultAppLanguage
+import com.filman.player.tv.ui.crash.TvCrashReporter
 import dagger.hilt.android.HiltAndroidApp
 import okhttp3.OkHttpClient
 import javax.inject.Inject
@@ -20,6 +21,7 @@ class FilmanTvApp : Application(), SingletonImageLoader.Factory {
 
     override fun onCreate() {
         super.onCreate()
+        TvCrashReporter.install(this)
         ensureDefaultAppLanguage()
     }
 
